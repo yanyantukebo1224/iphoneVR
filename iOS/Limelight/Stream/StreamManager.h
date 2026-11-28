@@ -9,6 +9,8 @@
 #import "StreamConfiguration.h"
 #import "Connection.h"
 
+NS_ASSUME_NONNULL_BEGIN
+
 @interface StreamManager : NSOperation
 
 /// Optional decoded-frame output for clients that render Moonlight frames outside
@@ -22,3 +24,5 @@
 - (NSString*) getStatsOverlayText;
 
 @end
+
+NS_ASSUME_NONNULL_END
