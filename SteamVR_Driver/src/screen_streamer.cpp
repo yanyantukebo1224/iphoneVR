@@ -74,9 +74,12 @@ void ScreenStreamer::CaptureLoop() {
     int screenW = GetSystemMetrics(SM_CXSCREEN);
     int screenH = GetSystemMetrics(SM_CYSCREEN);
 
-    // High definition 1080p/2K stream buffer
-    int streamW = (screenW >= 2560) ? 1920 : (screenW >= 1920 ? 1920 : 1280);
-    int streamH = (screenH >= 1440) ? 1080 : (screenH >= 1080 ? 1080 : 720);
+    // Keep the capture aspect ratio intact. A fixed 16:9 output used to
+    // squash any side-by-side stereo mirror into a mono-looking 16:9 frame.
+    constexpr int maxStreamWidth = 2560;
+    constexpr int maxStreamHeight = 1440;
+    int streamW = 0;
+    int streamH = 0;
 
     HDC hdcScreen = GetDC(NULL);
     HDC hdcMem = CreateCompatibleDC(hdcScreen);
@@ -84,9 +87,8 @@ void ScreenStreamer::CaptureLoop() {
     HGDIOBJ hOldBitmap = SelectObject(hdcMem, hBitmap);
 
     HDC hdcScaled = CreateCompatibleDC(hdcScreen);
-    HBITMAP hScaledBitmap = CreateCompatibleBitmap(hdcScreen, streamW, streamH);
-    HGDIOBJ hOldScaled = SelectObject(hdcScaled, hScaledBitmap);
-    SetStretchBltMode(hdcScaled, HALFTONE);
+    HBITMAP hScaledBitmap = nullptr;
+    HGDIOBJ hOldScaled = nullptr;
 
     while (m_running) {
         auto startTime = std::chrono::steady_clock::now();
@@ -95,6 +97,8 @@ void ScreenStreamer::CaptureLoop() {
         if (!targetHwnd) targetHwnd = FindWindowA(NULL, "Headset Window");
         if (!targetHwnd) targetHwnd = FindWindowW(NULL, L"VRビュー");
         if (!targetHwnd) targetHwnd = FindWindowA(NULL, "VR View");
+        if (!targetHwnd) targetHwnd = FindWindowA(NULL, "SteamVR Mirror");
+        if (!targetHwnd) targetHwnd = FindWindowA("vrmonitor", NULL);
         if (!targetHwnd) targetHwnd = FindWindowA("ValveVRUnlitWindow", NULL);
         if (!targetHwnd) targetHwnd = FindWindowA("ValveVRScene", NULL);
         if (!targetHwnd) targetHwnd = FindWindowA(NULL, "SteamVR Home");
@@ -120,10 +124,29 @@ void ScreenStreamer::CaptureLoop() {
             }
         }
 
-        // Zero-Overhead Direct Desktop BitBlt Capture
-        BitBlt(hdcMem, 0, 0, captureW, captureH, hdcScreen, captureX, captureY, SRCCOPY);
+        // Preserve the selected window's aspect ratio while bounding bandwidth.
+        const double scale = std::min({
+            1.0,
+            static_cast<double>(maxStreamWidth) / std::max(captureW, 1),
+            static_cast<double>(maxStreamHeight) / std::max(captureH, 1)
+        });
+        const int newStreamW = std::max(2, (static_cast<int>(captureW * scale) / 2) * 2);
+        const int newStreamH = std::max(2, (static_cast<int>(captureH * scale) / 2) * 2);
 
-        // High-Quality Dynamic Auto-Scale
+        if (newStreamW != streamW || newStreamH != streamH || hScaledBitmap == nullptr) {
+            if (hScaledBitmap) {
+                SelectObject(hdcScaled, hOldScaled);
+                DeleteObject(hScaledBitmap);
+            }
+            streamW = newStreamW;
+            streamH = newStreamH;
+            hScaledBitmap = CreateCompatibleBitmap(hdcScreen, streamW, streamH);
+            hOldScaled = SelectObject(hdcScaled, hScaledBitmap);
+            SetStretchBltMode(hdcScaled, HALFTONE);
+        }
+
+        // Capture the selected mirror/window without changing its eye-pair layout.
+        BitBlt(hdcMem, 0, 0, captureW, captureH, hdcScreen, captureX, captureY, SRCCOPY);
         StretchBlt(hdcScaled, 0, 0, streamW, streamH, hdcMem, 0, 0, captureW, captureH, SRCCOPY);
 
         Bitmap bitmap(hScaledBitmap, NULL);
@@ -155,8 +178,10 @@ void ScreenStreamer::CaptureLoop() {
         }
     }
 
-    SelectObject(hdcScaled, hOldScaled);
-    DeleteObject(hScaledBitmap);
+    if (hScaledBitmap) {
+        SelectObject(hdcScaled, hOldScaled);
+        DeleteObject(hScaledBitmap);
+    }
     DeleteDC(hdcScaled);
 
     SelectObject(hdcMem, hOldBitmap);
