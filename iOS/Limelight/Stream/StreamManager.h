@@ -11,6 +11,10 @@
 
 @interface StreamManager : NSOperation
 
+/// Optional decoded-frame output for clients that render Moonlight frames outside
+/// the legacy StreamView. Set before adding this operation to an operation queue.
+@property (nonatomic, copy, nullable) MoonlightDecodedFrameHandler decodedFrameHandler;
+
 - (id) initWithConfig:(StreamConfiguration*)config renderView:(UIView*)view connectionCallbacks:(id<ConnectionCallbacks>)callback;
 
 - (void) stopStream;
