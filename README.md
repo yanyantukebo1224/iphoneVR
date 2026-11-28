@@ -9,7 +9,8 @@ iPhone単体を**SteamVR対応の6DoF頭部トラッキング ＋ 両手指21関
 1. **🥽 VR HMD 映像表示（実験段階）**:
    - 現在のHMDアプリはPC画面キャプチャをHTTP MJPEGで受信する暫定経路です。これは現状モノスコピックなデスクトップミラーであり、SteamVRの左右別レンダーターゲットを取得する経路はまだ実装されていません。
    - 以前のシェーダーは16:9映像を左右の目へ複製していました。この挙動を削除し、SBS（左目・右目が別画像）入力でない場合は「MONOSCOPIC SOURCE」と表示してVR映像として誤表示しないようにしました。
-   - SBS入力時は左右の半分を別々の目へ割り当て、レンズ歪み補正を適用します。ただし、本物の立体視にはPC側から左右別画像を含むSBSストリームを供給する必要があります。
+   - PC側キャプチャは固定16:9への引き伸ばしをやめ、対象ウィンドウのアスペクト比を維持して送信します。SteamVRミラーがSBSを出力する場合に、左右画像の比率を壊さずiPhone側へ渡すための修正です。
+   - SBS入力時は左右の半分を別々の目へ割り当て、レンズ歪み補正を適用します。ただし、現状のPCキャプチャはウィンドウ画像を取得する方式です。SteamVR compositorから左右別のミラーテクスチャを直接取得する経路はまだ未実装で、一般的なモノラルミラーでは立体視になりません。
    - `processDecodedFrame(pixelBuffer:)` はBGRAとNV12（Video Range / Full Range）を受け取り、CVMetalTextureCache経由でMetalへ渡せます。NV12は2プレーンのY/CbCrを専用YUVシェーダーで変換します。
    - 既存Moonlightの `VideoDecoderRenderer` にも、H.264/HEVCのVideoToolboxデコード済みCVPixelBufferを受け取る任意コールバックを追加しました。既存の `AVSampleBufferDisplayLayer` 表示は維持し、追加デコードに失敗しても従来表示を妨げない構成です。
    - HMDターゲットには `MoonlightMetalFrameSink` を追加し、デコード済みフレームを `MoonlightVRViewController.processDecodedFrame` へ渡すためのMain-thread adapterを用意しました。ただし、Moonlight Core自体はまだMoonlightHMDターゲットへ統合されておらず、StreamManagerのコールバックからこのsinkを生成・接続する処理は未完了です。現在のMJPEG経路は引き続き暫定です。
