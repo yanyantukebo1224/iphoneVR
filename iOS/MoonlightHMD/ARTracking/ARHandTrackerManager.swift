@@ -86,8 +86,13 @@ final class ARHandTrackerManager: NSObject, ARSessionDelegate, ObservableObject 
         }
     }
 
+    private func publishTrackingLost() {
+        onTrackingDataUpdated?(headPosition, headRotation, nil, nil)
+    }
+
     func stopTracking() {
         session.pause()
+        publishTrackingLost()
         DispatchQueue.main.async {
             self.trackingStatus = "Stopped"
             self.detectedHandCount = 0
@@ -101,12 +106,14 @@ final class ARHandTrackerManager: NSObject, ARSessionDelegate, ObservableObject 
     }
 
     func session(_ session: ARSession, didFailWithError error: Error) {
+        publishTrackingLost()
         DispatchQueue.main.async {
             self.trackingStatus = "ARKit error: \(error.localizedDescription)"
         }
     }
 
     func sessionWasInterrupted(_ session: ARSession) {
+        publishTrackingLost()
         DispatchQueue.main.async { self.trackingStatus = "Camera interrupted" }
     }
 
@@ -156,6 +163,7 @@ final class ARHandTrackerManager: NSObject, ARSessionDelegate, ObservableObject 
                 )
             } catch {
                 print("Vision Hand Error: \(error)")
+                self.onTrackingDataUpdated?(position, rotation, nil, nil)
             }
         }
     }
