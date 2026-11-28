@@ -84,10 +84,10 @@ struct ContentView: View {
 
                             Toggle(isOn: $vrSettings.isHandTrackingEnabled) {
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text("3D Hand Tracking")
+                                    Text("21-joint Hand Tracking")
                                         .foregroundColor(.white)
                                         .font(.subheadline)
-                                    Text("Tracks position in front of HMD via camera")
+                                    Text("Vision landmarks from the rear camera; depth is estimated")
                                         .foregroundColor(.gray)
                                         .font(.caption2)
                                 }
