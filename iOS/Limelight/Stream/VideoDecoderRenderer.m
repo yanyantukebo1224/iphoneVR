@@ -210,9 +210,10 @@ int DrSubmitDecodeUnit(PDECODE_UNIT decodeUnit);
         (__bridge NSString *)kCVPixelBufferMetalCompatibilityKey: @YES,
         (__bridge NSString *)kCVPixelBufferIOSurfacePropertiesKey: @{}
     };
-    NSDictionary *decoderSpecification = @{
-        (__bridge NSString *)kVTVideoDecoderSpecification_RequireHardwareAcceleratedVideoDecoder: @YES
-    };
+    NSMutableDictionary *decoderSpecification = [NSMutableDictionary dictionary];
+    if (@available(iOS 17.0, *)) {
+        decoderSpecification[(__bridge NSString *)kVTVideoDecoderSpecification_RequireHardwareAcceleratedVideoDecoder] = @YES;
+    }
 
     VTDecompressionOutputCallbackRecord callbackRecord = {
         .decompressionOutputCallback = MoonlightMetalDecompressionOutput,
