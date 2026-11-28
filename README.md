@@ -9,8 +9,9 @@ iPhone単体を**SteamVR対応の6DoF頭部トラッキング ＋ 両手指21関
 1. **🥽 VR HMD 映像表示（実験段階）**:
    - 現在のHMDアプリはPCキャプチャ映像をHTTP MJPEGで受信する暫定経路です。
    - MetalによるSBS表示・歪み補正シェーダーはありますが、Moonlight CoreのセッションとVR Metal描画はまだ統合されていません。
-   - `processDecodedFrame(pixelBuffer:)` はBGRAとNV12（Video Range / Full Range）の2形式を受け取り、CVMetalTextureCache経由でMetalへ渡せます。NV12は2プレーンのY/CbCrを専用YUVシェーダーで変換します。
-   - ただし、既存Moonlight Coreの接続・デコーダー出力からこの入口への接続は未完了です。現在のMJPEG経路も暫定のままです。
+   - `processDecodedFrame(pixelBuffer:)` はBGRAとNV12（Video Range / Full Range）を受け取り、CVMetalTextureCache経由でMetalへ渡せます。NV12は2プレーンのY/CbCrを専用YUVシェーダーで変換します。
+   - 既存Moonlightの `VideoDecoderRenderer` にも、H.264/HEVCのVideoToolboxデコード済みCVPixelBufferを受け取る任意コールバックを追加しました。既存の `AVSampleBufferDisplayLayer` 表示は維持し、追加デコードに失敗しても従来表示を妨げない構成です。
+   - ただし、Moonlight CoreはまだMoonlightHMDターゲットへ統合されておらず、このコールバックからHMDの `processDecodedFrame` への接続も未完了です。現在のMJPEG経路は引き続き暫定です。
 2. **🖐️ Vision 21ランドマーク検出（実験段階）**:
    - Apple Vision Frameworkで21点の手ランドマークを検出してSteamVR側へ送信します。
    - 現在の深度は推定値を含み、Quest相当の関節ごとの正確な3D姿勢を保証するものではありません。
@@ -27,7 +28,7 @@ iPhone単体を**SteamVR対応の6DoF頭部トラッキング ＋ 両手指21関
 本リポジトリには **GitHub Actions ワークフロー** ([`.github/workflows/ios_build.yml`](file:///c:/Users/USER/OneDrive/Desktop/iphoneVR/.github/workflows/ios_build.yml)) が組み込まれています。
 
 - **iOSアプリ (`MoonlightHMD.app`)**:
-  - リポジトリにプッシュすると、GitHub上の `macos-14` (Xcode 15.4) ランナーが自動起動し、iOSアプリを自動ビルドして Artifacts として出力・ダウンロード可能になります。
+  - GitHub ActionsでMoonlightHMDをビルドします。加えて、既存Moonlight iOSターゲットもビルドし、デコーダー変更を別途検証します。
 - **PC側 SteamVR ドライバ (`driver_iphonevr.dll`)**:
   - `windows-latest` ランナーが MSVC/CMake で自動コンパイルし、ビルド済みドライバを出力します。
 
