@@ -13,6 +13,8 @@ final class MoonlightVRViewController: UIViewController, MTKViewDelegate, URLSes
     private var pipelineState: MTLRenderPipelineState!
     private var textureCache: CVMetalTextureCache?
     private var textureLoader: MTKTextureLoader!
+    private var stereoSourceWarningLabel: UILabel!
+    private var lastStereoSourceIsValid: Bool?
 
     private let textureLock = NSLock()
     private var currentTexture: MTLTexture?
@@ -73,6 +75,28 @@ final class MoonlightVRViewController: UIViewController, MTKViewDelegate, URLSes
         view.clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 1)
         mtkView = view
         self.view.addSubview(view)
+
+        let warning = UILabel()
+        warning.translatesAutoresizingMaskIntoConstraints = false
+        warning.text = "MONOSCOPIC SOURCE\nA real SBS left/right stream is required for VR."
+        warning.textAlignment = .center
+        warning.numberOfLines = 0
+        warning.textColor = .white
+        warning.font = .systemFont(ofSize: 15, weight: .semibold)
+        warning.backgroundColor = UIColor.black.withAlphaComponent(0.78)
+        warning.layer.cornerRadius = 12
+        warning.layer.masksToBounds = true
+        warning.isHidden = true
+        self.view.addSubview(warning)
+        NSLayoutConstraint.activate([
+            warning.centerXAnchor.constraint(equalTo: self.view.centerXAnchor),
+            warning.centerYAnchor.constraint(equalTo: self.view.centerYAnchor),
+            warning.widthAnchor.constraint(lessThanOrEqualTo: self.view.widthAnchor, multiplier: 0.82),
+            warning.leadingAnchor.constraint(greaterThanOrEqualTo: self.view.leadingAnchor, constant: 24),
+            warning.trailingAnchor.constraint(lessThanOrEqualTo: self.view.trailingAnchor, constant: -24)
+        ])
+        warning.layoutMargins = UIEdgeInsets(top: 12, left: 18, bottom: 12, right: 18)
+        stereoSourceWarningLabel = warning
 
         CVMetalTextureCacheCreate(kCFAllocatorDefault, nil, defaultDevice, nil, &textureCache)
     }
@@ -186,6 +210,14 @@ final class MoonlightVRViewController: UIViewController, MTKViewDelegate, URLSes
         let chromaTexture = currentChromaTexture
         let isFullRange = currentFrameIsFullRange
         textureLock.unlock()
+
+        let isStereoPair = texture.map { Float($0.width) / max(Float($0.height), 1) >= 1.9 } ?? false
+        if lastStereoSourceIsValid != isStereoPair {
+            lastStereoSourceIsValid = isStereoPair
+            DispatchQueue.main.async { [weak self] in
+                self?.stereoSourceWarningLabel.isHidden = isStereoPair
+            }
+        }
 
         if let chromaTexture, let nv12PipelineState {
             var fullRangeFlag: UInt32 = isFullRange ? 1 : 0
