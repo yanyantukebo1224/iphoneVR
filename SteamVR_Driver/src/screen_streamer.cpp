@@ -1,4 +1,7 @@
 #include <winsock2.h>
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
 #include <windows.h>
 #include <ws2tcpip.h>
 #include <gdiplus.h>
