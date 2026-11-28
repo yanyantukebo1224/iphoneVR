@@ -41,7 +41,6 @@ jobs:
             -target Moonlight \
             -sdk iphoneos \
             -configuration Release \
-            -derivedDataPath ../build_output/MoonlightCoreDerivedData \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO
 
