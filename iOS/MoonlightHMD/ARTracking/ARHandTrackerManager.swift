@@ -182,6 +182,10 @@ final class ARHandTrackerManager: NSObject, ARSessionDelegate, ObservableObject 
         smoothedJoints[sideIndex] = positions
         smoothingLock.unlock()
 
+        // Keep landmark positions as the primary skeleton representation. The PC
+        // driver derives wrist orientation and the 31-bone SteamVR skeleton from
+        // these 21 measured landmarks; the per-landmark quaternion is identity by
+        // protocol design and must not be mistaken for measured joint rotation.
         let identity = Quaternionf(w: 1, x: 0, y: 0, z: 0)
         let bones = positions.map { point in
             BoneTransform(
@@ -197,10 +201,27 @@ final class ARHandTrackerManager: NSObject, ARSessionDelegate, ObservableObject 
         )
 
         func curl(_ mcp: Int, _ pip: Int, _ tip: Int) -> Float {
-            let a = simd_normalize(positions[mcp] - positions[pip])
-            let b = simd_normalize(positions[tip] - positions[pip])
-            let angle = acos(max(-1, min(1, simd_dot(a, b))))
+            guard valid[mcp], valid[pip], valid[tip] else { return 0 }
+            let first = positions[mcp] - positions[pip]
+            let second = positions[tip] - positions[pip]
+            let firstLength = simd_length(first)
+            let secondLength = simd_length(second)
+            guard firstLength > 0.0001, secondLength > 0.0001 else { return 0 }
+            let cosine = max(-1, min(1, simd_dot(first / firstLength, second / secondLength)))
+            let angle = acos(cosine)
             return max(0, min(1, (Float.pi - angle) / Float.pi))
+        }
+
+        // Finger spread is measured at the knuckles relative to the middle-finger
+        // axis. This feeds the PC-side skeletal retargeter instead of hard-coded 0s.
+        let palmAxis = normalized[9] - normalized[0]
+        let palmAxisLength = max(0.0001, simd_length(palmAxis))
+        let palmDirection = palmAxis / palmAxisLength
+        func splay(_ mcp: Int) -> Float {
+            guard valid[mcp], valid[9] else { return 0 }
+            let offset = normalized[mcp] - normalized[9]
+            let signed = offset.x * palmDirection.y - offset.y * palmDirection.x
+            return max(-1, min(1, signed / max(0.08, palmWidth) * 2.2))
         }
         let curls = FingerCurls(
             thumb: curl(1, 2, 4),
@@ -213,7 +234,12 @@ final class ARHandTrackerManager: NSObject, ARSessionDelegate, ObservableObject 
         let thumbTip = normalized[4]
         let indexTip = normalized[8]
         let pinchDistance = valid[4] && valid[8] ? simd_distance(thumbTip, indexTip) : 1
-        let isPinching: UInt32 = pinchDistance < 0.055 ? 1 : 0
+        // Hysteresis prevents rapid pinch on/off flicker around one threshold.
+        let wasPinching = chirality == 0
+            ? (leftHandData?.isPinching == 1)
+            : (rightHandData?.isPinching == 1)
+        let pinchThreshold: Float = wasPinching ? 0.075 : 0.050
+        let isPinching: UInt32 = valid[4] && valid[8] && pinchDistance < pinchThreshold ? 1 : 0
 
         return HandPacketData(
             chirality: chirality,
@@ -221,7 +247,13 @@ final class ARHandTrackerManager: NSObject, ARSessionDelegate, ObservableObject 
             isPinching: isPinching,
             pinchDistance: pinchDistance,
             curls: curls,
-            splays: FingerSplays(),
+            splays: FingerSplays(
+                thumb: splay(1),
+                index: splay(5),
+                middle: 0,
+                ring: splay(13),
+                pinky: splay(17)
+            ),
             joints: tupleJoints,
             controller: GameControllerManager.shared.getInputData(for: chirality)
         )
