@@ -27,7 +27,6 @@ final class ARHandTrackerManager: NSObject, ARSessionDelegate, ObservableObject 
     override init() {
         super.init()
         handPoseRequest.maximumHandCount = 2
-        handPoseRequest.minimumHandConfidence = 0.35
         session.delegate = self
     }
 
