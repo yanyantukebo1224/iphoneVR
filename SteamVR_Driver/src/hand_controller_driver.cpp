@@ -58,7 +58,15 @@ void HandControllerDriver::ConvertVision21ToSteamVR31(
     float curlPinky  = CalculateFingerAngleCurl(handData.joints[17], handData.joints[18], handData.joints[20]);
 
     MyFingerCurls curls = { curlThumb, curlIndex, curlMiddle, curlRing, curlPinky };
-    MyFingerSplays splays = { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f };
+    // Use the measured MCP spread from Vision instead of flattening every
+    // finger into the palm plane. Values are normalized to [-1, 1].
+    MyFingerSplays splays = {
+        handData.splays.thumb,
+        handData.splays.index,
+        handData.splays.middle,
+        handData.splays.ring,
+        handData.splays.pinky
+    };
 
     static MyHandSimulation sim;
     sim.ComputeSkeletonTransforms(role, curls, splays, outBones);
