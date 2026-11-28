@@ -14,9 +14,11 @@ iPhone単体を**SteamVR対応の6DoF頭部トラッキング ＋ 両手指21関
    - HMDターゲットには `MoonlightMetalFrameSink` を追加し、デコード済みフレームを `MoonlightVRViewController.processDecodedFrame` へ渡すためのMain-thread adapterを用意しました。ただし、Moonlight Core自体はまだMoonlightHMDターゲットへ統合されておらず、StreamManagerのコールバックからこのsinkを生成・接続する処理は未完了です。現在のMJPEG経路は引き続き暫定です。
    - 現段階では既存の表示用デコードとMetal用デコードを並行実行するため、検証用コールバックを有効にするとデコード負荷・消費電力が増えます。最終統合では二重デコードを避ける専用レンダラーへ切り替える必要があります。
 2. **🖐️ Vision 21ランドマーク検出（実験段階）**:
-   - Apple Vision Frameworkで21点の手ランドマークを検出してSteamVR側へ送信します。
-   - 現在の深度は推定値を含み、Quest相当の関節ごとの正確な3D姿勢を保証するものではありません。
-   - 実機での追跡精度・遅延・安定性の検証が必要です。
+   - Apple Vision Frameworkで左右それぞれ最大21点の手ランドマークを検出し、Visionのchirality情報で左右を分類します（画面上の左右位置による誤判定を回避）。
+   - 各関節のconfidenceを確認し、低信頼点は除外。手の見かけの大きさからカメラ相対深度を推定し、手ごとに関節座標を平滑化します。
+   - 親指・人差し指・中指・薬指・小指のカール値を関節角度から算出し、SteamVR側の31ボーン変換へ渡します。
+   - ピンチ開始/継続/解除に加え、複数フレームで確認するポインティング判定を実装しました。
+   - iPhone16eのようにLiDARを搭載しない機種では深度は推定値です。Quest相当の正確な3D関節追跡を保証するものではなく、実機での座標・遅延・安定性の検証が必要です。
 3. **🎮 Nintendo Switch コントローラー ＆ Gamepad 連携（カメラトラッキング融合）**:
    - `GameController.framework` により、iPhoneにBluetooth接続した Nintendo Switch Joy-Con (L/R) や Switch Pro Controller、Xbox/PSコントローラーを自動認識。
    - 物理コントローラーのボタン（ABXY, Trigger/ZL/ZR, Grip/L/R, スティック, スティック押し込み, メニュー）をSteamVR Inputに連動。
