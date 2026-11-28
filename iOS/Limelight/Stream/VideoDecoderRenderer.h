@@ -10,13 +10,13 @@
 @import CoreVideo;
 @import CoreMedia;
 
-NS_ASSUME_NONNULL_BEGIN
-
-typedef void (^MoonlightDecodedFrameHandler)(CVPixelBufferRef pixelBuffer, CMTime presentationTime);
-
 #import "ConnectionCallbacks.h"
 
 #include "Limelight.h"
+
+NS_ASSUME_NONNULL_BEGIN
+
+typedef void (^MoonlightDecodedFrameHandler)(CVPixelBufferRef pixelBuffer, CMTime presentationTime);
 
 @interface VideoDecoderRenderer : NSObject
 
