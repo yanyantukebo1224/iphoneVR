@@ -129,13 +129,16 @@ void ScreenStreamer::CaptureLoop() {
         }
 
         // Preserve the selected window's aspect ratio while bounding bandwidth.
-        const double scale = std::min({
-            1.0,
-            static_cast<double>(maxStreamWidth) / std::max(captureW, 1),
-            static_cast<double>(maxStreamHeight) / std::max(captureH, 1)
-        });
-        const int newStreamW = std::max(2, (static_cast<int>(captureW * scale) / 2) * 2);
-        const int newStreamH = std::max(2, (static_cast<int>(captureH * scale) / 2) * 2);
+        const double widthScale = static_cast<double>(maxStreamWidth) / (captureW > 0 ? captureW : 1);
+        const double heightScale = static_cast<double>(maxStreamHeight) / (captureH > 0 ? captureH : 1);
+        double scale = 1.0;
+        if (widthScale < scale) scale = widthScale;
+        if (heightScale < scale) scale = heightScale;
+
+        int newStreamW = (static_cast<int>(captureW * scale) / 2) * 2;
+        int newStreamH = (static_cast<int>(captureH * scale) / 2) * 2;
+        if (newStreamW < 2) newStreamW = 2;
+        if (newStreamH < 2) newStreamH = 2;
 
         if (newStreamW != streamW || newStreamH != streamH || hScaledBitmap == nullptr) {
             if (hScaledBitmap) {
