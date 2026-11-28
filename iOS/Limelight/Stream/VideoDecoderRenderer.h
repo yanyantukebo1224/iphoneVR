@@ -10,6 +10,8 @@
 @import CoreVideo;
 @import CoreMedia;
 
+NS_ASSUME_NONNULL_BEGIN
+
 typedef void (^MoonlightDecodedFrameHandler)(CVPixelBufferRef pixelBuffer, CMTime presentationTime);
 
 #import "ConnectionCallbacks.h"
@@ -32,3 +34,5 @@ typedef void (^MoonlightDecodedFrameHandler)(CVPixelBufferRef pixelBuffer, CMTim
 - (int)submitDecodeBuffer:(unsigned char *)data length:(int)length bufferType:(int)bufferType decodeUnit:(PDECODE_UNIT)du;
 
 @end
+
+NS_ASSUME_NONNULL_END
