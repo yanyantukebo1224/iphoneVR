@@ -25,10 +25,10 @@ iPhone単体を**SteamVR対応の6DoF頭部トラッキング ＋ 両手指21関
    - Vision入力の画像向きをiPhoneのLandscapeLeft/Rightに合わせるよう修正しました。従来はARFrameのカメラ画像を常に.upとして処理していたため、ランドスケープ時に手の検出方向が90/180度ずれる可能性がありました。
    - カメラ権限・ARKit開始失敗・割り込み・検出中/未検出をアプリの状態表示へ出すようにしました。
    - iPhone16eのようにLiDARを搭載しない機種では深度は推定値です。Quest相当の正確な3D関節追跡を保証するものではなく、実機での座標・遅延・安定性の検証が必要です。
-3. **🎮 Nintendo Switch コントローラー ＆ Gamepad 連携（カメラトラッキング融合）**:
-   - `GameController.framework` により、iPhoneにBluetooth接続した Nintendo Switch Joy-Con (L/R) や Switch Pro Controller、Xbox/PSコントローラーを自動認識。
-   - 物理コントローラーのボタン（ABXY, Trigger/ZL/ZR, Grip/L/R, スティック, スティック押し込み, メニュー）をSteamVR Inputに連動。
-   - コントローラー/手の位置はiPhoneカメラで正確に6DoFトラッキングしつつ、物理ボタン・スティック操作が可能！
+3. **🎮 物理コントローラー入力**:
+   - `GameController.framework` により、iPhoneにBluetooth接続したJoy-Con・Proコントローラー・Xbox/PSコントローラーを認識。
+   - ボタン・トリガー・グリップ・スティックは物理コントローラーからのみ取得し、SteamVR Inputへ送信します。手のジェスチャーをボタン操作に変換しません。
+   - 単体のフルサイズゲームパッドは左右の仮想コントローラーへ左右スティックを割り当てます。
 
 ---
 
