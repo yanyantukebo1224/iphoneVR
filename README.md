@@ -12,6 +12,7 @@ iPhone単体を**SteamVR対応の6DoF頭部トラッキング ＋ 両手指21関
    - `processDecodedFrame(pixelBuffer:)` はBGRAとNV12（Video Range / Full Range）を受け取り、CVMetalTextureCache経由でMetalへ渡せます。NV12は2プレーンのY/CbCrを専用YUVシェーダーで変換します。
    - 既存Moonlightの `VideoDecoderRenderer` にも、H.264/HEVCのVideoToolboxデコード済みCVPixelBufferを受け取る任意コールバックを追加しました。既存の `AVSampleBufferDisplayLayer` 表示は維持し、追加デコードに失敗しても従来表示を妨げない構成です。
    - ただし、Moonlight CoreはまだMoonlightHMDターゲットへ統合されておらず、このコールバックからHMDの `processDecodedFrame` への接続も未完了です。現在のMJPEG経路は引き続き暫定です。
+   - 現段階では既存の表示用デコードとMetal用デコードを並行実行するため、検証用コールバックを有効にするとデコード負荷・消費電力が増えます。最終統合では二重デコードを避ける専用レンダラーへ切り替える必要があります。
 2. **🖐️ Vision 21ランドマーク検出（実験段階）**:
    - Apple Vision Frameworkで21点の手ランドマークを検出してSteamVR側へ送信します。
    - 現在の深度は推定値を含み、Quest相当の関節ごとの正確な3D姿勢を保証するものではありません。
