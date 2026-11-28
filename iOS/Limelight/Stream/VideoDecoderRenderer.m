@@ -192,6 +192,15 @@ int DrSubmitDecodeUnit(PDECODE_UNIT decodeUnit);
         CFRelease(metalDecompressionSession);
         metalDecompressionSession = NULL;
     }
+
+    // Drop any frame queued for main-thread delivery when the stream stops.
+    [metalFrameLock lock];
+    if (pendingMetalPixelBuffer != NULL) {
+        CVPixelBufferRelease(pendingMetalPixelBuffer);
+        pendingMetalPixelBuffer = NULL;
+    }
+    pendingMetalPresentationTime = kCMTimeInvalid;
+    [metalFrameLock unlock];
 }
 
 - (void)enqueueMetalDecodedPixelBuffer:(CVPixelBufferRef)pixelBuffer presentationTime:(CMTime)presentationTime
