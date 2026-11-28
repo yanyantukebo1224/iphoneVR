@@ -24,7 +24,6 @@ xcodebuild -project "$PROJECT_DIR/Moonlight.xcodeproj" \
   -target Moonlight \
   -sdk iphoneos \
   -configuration Release \
-  -derivedDataPath "$BUILD_DIR/MoonlightCoreDerivedData" \
   CODE_SIGNING_ALLOWED=NO \
   CODE_SIGNING_REQUIRED=NO \
   clean build
