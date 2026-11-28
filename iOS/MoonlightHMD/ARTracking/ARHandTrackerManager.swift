@@ -189,13 +189,14 @@ final class ARHandTrackerManager: NSObject, ARSessionDelegate, ObservableObject 
             newRight?.controller = rightInput
         }
 
+        let validHandCount = (newLeft?.isTracked == 1 ? 1 : 0) + (newRight?.isTracked == 1 ? 1 : 0)
         DispatchQueue.main.async {
             self.leftHandData = newLeft
             self.rightHandData = newRight
-            self.detectedHandCount = observations.count
-            self.trackingStatus = observations.isEmpty
+            self.detectedHandCount = validHandCount
+            self.trackingStatus = validHandCount == 0
                 ? "Camera running; no hands detected"
-                : "Tracking \(observations.count) hand(s)"
+                : "Tracking \(validHandCount) hand(s)"
         }
         onTrackingDataUpdated?(headPosition, headRotation, newLeft, newRight)
     }
