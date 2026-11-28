@@ -21,7 +21,7 @@ xcodebuild -project "$PROJECT_DIR/MoonlightHMD.xcodeproj" \
 echo "=== Building Moonlight Core iOS client (decoder integration validation) ==="
 
 xcodebuild -project "$PROJECT_DIR/Moonlight.xcodeproj" \
-  -scheme Moonlight \
+  -target Moonlight \
   -sdk iphoneos \
   -configuration Release \
   -derivedDataPath "$BUILD_DIR/MoonlightCoreDerivedData" \
