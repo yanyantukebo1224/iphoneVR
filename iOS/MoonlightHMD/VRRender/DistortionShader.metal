@@ -69,6 +69,12 @@ fragment float4 vrDistortionFragmentShader(VertexOut in [[stage_in]],
     float texHeight = max(float(videoTexture.get_height()), 1.0);
     float texAspect = texWidth / texHeight;
 
+    // A single 16:9 desktop mirror is not stereoscopic content. Do not silently
+    // duplicate it into both eyes; wait for a real side-by-side eye-pair source.
+    if (texAspect < 1.9) {
+        return float4(0.015, 0.02, 0.03, 1.0);
+    }
+
     float2 sampledUV;
     if (texAspect >= 1.9) {
         // Side-by-Side 3Dモード (左目: 左半分, 右目: 右半分)
@@ -108,6 +114,9 @@ fragment float4 vrDistortionNV12FragmentShader(
     float2 distortedDelta = delta * (1.0 + 0.06 * r2);
 
     float texAspect = float(lumaTexture.get_width()) / max(float(lumaTexture.get_height()), 1.0);
+    if (texAspect < 1.9) {
+        return float4(0.015, 0.02, 0.03, 1.0);
+    }
     float2 sampledUV;
     if (texAspect >= 1.9) {
         sampledUV = isRightEye
