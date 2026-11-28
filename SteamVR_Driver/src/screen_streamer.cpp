@@ -5,6 +5,7 @@
 #include "screen_streamer.h"
 #include <iostream>
 #include <sstream>
+#include <algorithm>
 
 #pragma comment(lib, "gdiplus.lib")
 #pragma comment(lib, "ws2_32.lib")
@@ -141,6 +142,11 @@ void ScreenStreamer::CaptureLoop() {
             streamW = newStreamW;
             streamH = newStreamH;
             hScaledBitmap = CreateCompatibleBitmap(hdcScreen, streamW, streamH);
+            if (!hScaledBitmap) {
+                streamW = 0;
+                streamH = 0;
+                continue;
+            }
             hOldScaled = SelectObject(hdcScaled, hScaledBitmap);
             SetStretchBltMode(hdcScaled, HALFTONE);
         }
