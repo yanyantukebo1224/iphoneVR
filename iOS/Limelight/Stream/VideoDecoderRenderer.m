@@ -71,6 +71,13 @@ static void MoonlightMetalDecompressionOutput(
 
 - (void)reinitializeDisplayLayer
 {
+    if (metalDecompressionSession != NULL) {
+        VTDecompressionSessionWaitForAsynchronousFrames(metalDecompressionSession);
+        VTDecompressionSessionInvalidate(metalDecompressionSession);
+        CFRelease(metalDecompressionSession);
+        metalDecompressionSession = NULL;
+    }
+
     CALayer *oldLayer = displayLayer;
     
     displayLayer = [[AVSampleBufferDisplayLayer alloc] init];
