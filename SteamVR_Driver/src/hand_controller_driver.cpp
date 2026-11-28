@@ -383,21 +383,10 @@ void HandControllerDriver::UpdateHandPose(const HandPacketData& handData, const 
             if (btnGripClick && gripVal < 0.5f) {
                 gripVal = 1.0f;
             }
-        } else if (handData.isTracked == 1) {
-            // Map natural hand gestures to analog Knuckles-style controls:
-            // thumb-index distance drives trigger, and the three central fingers
-            // drive grip. Keep the digital click thresholds separate from values.
-            const float pinchStrength = std::clamp(
-                (0.080f - handData.pinchDistance) / 0.055f, 0.0f, 1.0f);
-            trigVal = pinchStrength;
-            btnPrimary = handData.isPinching == 1 || pinchStrength > 0.72f;
-
-            gripVal = std::clamp(
-                (handData.curls.middle + handData.curls.ring + handData.curls.pinky) / 3.0f,
-                0.0f, 1.0f);
-            btnGripClick = gripVal > 0.72f;
-            btnSecondary = gripVal > 0.82f;
         }
+        // Finger tracking is telemetry/skeleton data only. Never synthesize
+        // controller buttons, trigger or grip from hand gestures. Those inputs
+        // are exclusively supplied by the paired physical GameController.
 
         bool isStickTouched = (std::abs(stickX) > 0.05f || std::abs(stickY) > 0.05f);
 
