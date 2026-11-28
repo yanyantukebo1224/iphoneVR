@@ -192,13 +192,12 @@ struct ContentView: View {
                 trackerManager.startTracking()
             }
         }
-    }
-
-    .onChange(of: vrSettings.isHandTrackingEnabled) { enabled in
-        if enabled {
-            trackerManager.startTracking()
-        } else {
-            trackerManager.stopTracking()
+        .onChange(of: vrSettings.isHandTrackingEnabled) { enabled in
+            if enabled {
+                trackerManager.startTracking()
+            } else {
+                trackerManager.stopTracking()
+            }
         }
     }
 
