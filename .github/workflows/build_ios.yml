@@ -33,6 +33,17 @@ jobs:
             CODE_SIGN_IDENTITY="" \
             BUILD_DIR=../build_output
 
+      - name: Build upstream Moonlight iOS target (VideoToolbox decoder validation)
+        run: |
+          cd iOS
+          xcodebuild clean build \
+            -project Moonlight.xcodeproj \
+            -target Moonlight \
+            -sdk iphoneos \
+            -configuration Release \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO
+
       - name: Package .app into Zip
         run: |
           mkdir -p Payload

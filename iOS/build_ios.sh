@@ -18,6 +18,16 @@ xcodebuild -project "$PROJECT_DIR/MoonlightHMD.xcodeproj" \
   CODE_SIGNING_REQUIRED=NO \
   clean build
 
+echo "=== Building Moonlight Core iOS client (decoder integration validation) ==="
+
+xcodebuild -project "$PROJECT_DIR/Moonlight.xcodeproj" \
+  -target Moonlight \
+  -sdk iphoneos \
+  -configuration Release \
+  CODE_SIGNING_ALLOWED=NO \
+  CODE_SIGNING_REQUIRED=NO \
+  clean build
+
 # .app 成果物のコピーとZIP圧縮 (Artifact用)
 APP_PATH=$(find "$BUILD_DIR/DerivedData" -name "MoonlightHMD.app" | head -n 1)
 

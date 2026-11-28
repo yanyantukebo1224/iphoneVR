@@ -4,7 +4,6 @@ import UIKit
 @main
 struct MoonlightHMDApp: App {
     @StateObject private var trackerManager = ARHandTrackerManager()
-    @StateObject private var gestureProcessor = HandGestureProcessor()
     @StateObject private var controllerManager = GameControllerManager.shared
     @StateObject private var pairingManager = MoonlightPairingManager.shared
     private let streamer = BinaryUDPStreamer()
@@ -20,7 +19,6 @@ struct MoonlightHMDApp: App {
         WindowGroup {
             ContentView(
                 trackerManager: trackerManager,
-                gestureProcessor: gestureProcessor,
                 controllerManager: controllerManager,
                 pairingManager: pairingManager,
                 streamer: streamer,
@@ -32,7 +30,6 @@ struct MoonlightHMDApp: App {
 
 struct ContentView: View {
     @ObservedObject var trackerManager: ARHandTrackerManager
-    @ObservedObject var gestureProcessor: HandGestureProcessor
     @ObservedObject var controllerManager: GameControllerManager
     @ObservedObject var pairingManager: MoonlightPairingManager
     let streamer: BinaryUDPStreamer
@@ -87,29 +84,16 @@ struct ContentView: View {
 
                             Toggle(isOn: $vrSettings.isHandTrackingEnabled) {
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text("3D Hand Tracking")
+                                    Text("21-joint Hand Tracking")
                                         .foregroundColor(.white)
                                         .font(.subheadline)
-                                    Text("Tracks position in front of HMD via camera")
+                                    Text("Vision landmarks from the rear camera; depth is estimated")
                                         .foregroundColor(.gray)
                                         .font(.caption2)
                                 }
                             }
 
-                            if vrSettings.isHandTrackingEnabled {
-                                Toggle(isOn: $vrSettings.isFingerTrackingExperimentalEnabled) {
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text("🧪 実験的フィンガートラッキング")
-                                            .foregroundColor(.yellow)
-                                            .font(.subheadline)
-                                            .bold()
-                                        Text("21関節リアルタイム骨格追従 (Joy-Con接続時は物理ボタン最優先)")
-                                            .foregroundColor(.gray)
-                                            .font(.caption2)
-                                    }
-                                }
-                                .padding(.leading, 8)
-                            }
+
 
                             Divider().background(Color.gray.opacity(0.3))
 
@@ -167,14 +151,20 @@ struct ContentView: View {
                             Text("• Head: \(String(format: "%.2f, %.2f, %.2f", trackerManager.headPosition.x, trackerManager.headPosition.y, trackerManager.headPosition.z))")
                                 .foregroundColor(.white)
                                 .font(.caption2)
-                            Text("• Left Hand: \(trackerManager.leftHandData?.isTracked == 1 ? "Active" : "Searching...")")
+                            Text("• Camera: \(trackerManager.trackingStatus)")
                                 .foregroundColor(.white)
                                 .font(.caption2)
-                            Text("• Right Hand: \(trackerManager.rightHandData?.isTracked == 1 ? "Active" : "Searching...")")
+                            Text("• Left Hand: \(trackerManager.leftHandData?.isTracked == 1 ? "Tracked" : "Not detected")")
                                 .foregroundColor(.white)
                                 .font(.caption2)
-                            Text("• Finger Mode: \(vrSettings.isFingerTrackingExperimentalEnabled ? "🧪 Experimental ON" : "Controller Driven")")
-                                .foregroundColor(vrSettings.isFingerTrackingExperimentalEnabled ? .yellow : .white)
+                            Text("• Right Hand: \(trackerManager.rightHandData?.isTracked == 1 ? "Tracked" : "Not detected")")
+                                .foregroundColor(.white)
+                                .font(.caption2)
+                            Text("• Controller: \(controllerManager.controllerStatusDescription)")
+                                .foregroundColor(controllerManager.isConnected ? .green : .orange)
+                                .font(.caption2)
+                            Text("Finger skeleton is transmitted independently; buttons/sticks come only from the physical controller.")
+                                .foregroundColor(.gray)
                                 .font(.caption2)
                         }
                         .padding()
@@ -191,21 +181,22 @@ struct ContentView: View {
             UIApplication.shared.isIdleTimerDisabled = true
 
             trackerManager.onTrackingDataUpdated = { headPos, headRot, left, right in
-                gestureProcessor.processHandState(leftHand: left, rightHand: right)
+                // Hand landmarks are telemetry only. All controller buttons,
+                // triggers and sticks are sourced from GameController.framework.
                 if isStreaming {
                     streamer.sendPacket(headPos: headPos, headRot: headRot, leftHand: left, rightHand: right)
                 }
             }
 
-            // トラッカーを即座に常時開始
-            trackerManager.startTracking()
-
-            // 0.5秒後に全自動でストリーミング接続をスタート
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-                if !isStreaming {
-                    streamer.connect(targetIP: targetIP, port: 9050)
-                    isStreaming = true
-                }
+            if vrSettings.isHandTrackingEnabled {
+                trackerManager.startTracking()
+            }
+        }
+        .onChange(of: vrSettings.isHandTrackingEnabled) { enabled in
+            if enabled {
+                trackerManager.startTracking()
+            } else {
+                trackerManager.stopTracking()
             }
         }
     }
@@ -217,7 +208,9 @@ struct ContentView: View {
         } else {
             UIApplication.shared.isIdleTimerDisabled = true
             streamer.connect(targetIP: targetIP, port: 9050)
-            trackerManager.startTracking()
+            if vrSettings.isHandTrackingEnabled {
+                trackerManager.startTracking()
+            }
             isStreaming = true
         }
     }

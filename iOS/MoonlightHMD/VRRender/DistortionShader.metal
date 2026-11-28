@@ -69,6 +69,12 @@ fragment float4 vrDistortionFragmentShader(VertexOut in [[stage_in]],
     float texHeight = max(float(videoTexture.get_height()), 1.0);
     float texAspect = texWidth / texHeight;
 
+    // A single 16:9 desktop mirror is not stereoscopic content. Do not silently
+    // duplicate it into both eyes; wait for a real side-by-side eye-pair source.
+    if (texAspect < 1.9) {
+        return float4(0.015, 0.02, 0.03, 1.0);
+    }
+
     float2 sampledUV;
     if (texAspect >= 1.9) {
         // Side-by-Side 3Dモード (左目: 左半分, 右目: 右半分)
@@ -88,3 +94,52 @@ fragment float4 vrDistortionFragmentShader(VertexOut in [[stage_in]],
     return videoTexture.sample(textureSampler, clamp(sampledUV, float2(0.001, 0.001), float2(0.999, 0.999)));
 }
 
+
+
+// VideoToolbox commonly produces NV12 bi-planar buffers on iOS. Plane 0 is
+// full-resolution luma (R8); plane 1 is interleaved half-resolution CbCr (RG8).
+fragment float4 vrDistortionNV12FragmentShader(
+    VertexOut in [[stage_in]],
+    texture2d<float> lumaTexture [[texture(0)]],
+    texture2d<float> chromaTexture [[texture(1)]],
+    constant uint& isFullRange [[buffer(0)]]) {
+    constexpr sampler textureSampler(mag_filter::linear, min_filter::linear, address::clamp_to_edge);
+    float2 uv = in.texCoord;
+
+    bool isRightEye = (uv.x >= 0.5);
+    float2 localUV = isRightEye ? float2((uv.x - 0.5) * 2.0, uv.y) : float2(uv.x * 2.0, uv.y);
+    float2 eyeCenter = float2(0.5, 0.5);
+    float2 delta = localUV - eyeCenter;
+    float r2 = dot(delta, delta);
+    float2 distortedDelta = delta * (1.0 + 0.06 * r2);
+
+    float texAspect = float(lumaTexture.get_width()) / max(float(lumaTexture.get_height()), 1.0);
+    if (texAspect < 1.9) {
+        return float4(0.015, 0.02, 0.03, 1.0);
+    }
+    float2 sampledUV;
+    if (texAspect >= 1.9) {
+        sampledUV = isRightEye
+            ? float2(0.5 + (eyeCenter.x + distortedDelta.x) * 0.5, eyeCenter.y + distortedDelta.y)
+            : float2((eyeCenter.x + distortedDelta.x) * 0.5, eyeCenter.y + distortedDelta.y);
+    } else {
+        sampledUV = eyeCenter + float2(distortedDelta.x * 0.90, distortedDelta.y * 0.90);
+    }
+    sampledUV = clamp(sampledUV, float2(0.001), float2(0.999));
+
+    float y = lumaTexture.sample(textureSampler, sampledUV).r;
+    float2 cbcr = chromaTexture.sample(textureSampler, sampledUV).rg;
+    if (isFullRange == 0) {
+        y = (y * 255.0 - 16.0) / 219.0;
+        cbcr = (cbcr * 255.0 - 128.0) / 224.0;
+    } else {
+        cbcr -= float2(0.5);
+    }
+
+    // BT.709 Y'CbCr -> nonlinear RGB. Clamp studio-range excursions.
+    float3 rgb;
+    rgb.r = y + 1.5748 * cbcr.y;
+    rgb.g = y - 0.1873 * cbcr.x - 0.4681 * cbcr.y;
+    rgb.b = y + 1.8556 * cbcr.x;
+    return float4(clamp(rgb, 0.0, 1.0), 1.0);
+}

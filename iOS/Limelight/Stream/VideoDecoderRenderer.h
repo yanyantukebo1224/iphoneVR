@@ -7,12 +7,22 @@
 //
 
 @import AVFoundation;
+@import CoreVideo;
+@import CoreMedia;
 
 #import "ConnectionCallbacks.h"
 
 #include "Limelight.h"
 
+NS_ASSUME_NONNULL_BEGIN
+
+typedef void (^MoonlightDecodedFrameHandler)(CVPixelBufferRef pixelBuffer, CMTime presentationTime);
+
 @interface VideoDecoderRenderer : NSObject
+
+/// Optional decoded-frame tap for external Metal renderers. The callback receives
+/// a retained pixel buffer valid for the duration of the callback.
+@property (nonatomic, copy, nullable) MoonlightDecodedFrameHandler decodedFrameHandler;
 
 - (id)initWithView:(UIView*)view callbacks:(id<ConnectionCallbacks>)callbacks streamAspectRatio:(float)aspectRatio useFramePacing:(BOOL)useFramePacing;
 
@@ -24,3 +34,5 @@
 - (int)submitDecodeBuffer:(unsigned char *)data length:(int)length bufferType:(int)bufferType decodeUnit:(PDECODE_UNIT)du;
 
 @end
+
+NS_ASSUME_NONNULL_END

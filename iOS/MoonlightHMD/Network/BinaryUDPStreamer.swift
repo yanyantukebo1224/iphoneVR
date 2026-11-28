@@ -6,6 +6,7 @@ class BinaryUDPStreamer {
     private var connection: NWConnection?
     private let queue = DispatchQueue(label: "com.iphonevr.udp.stream", qos: .userInteractive)
     private var sequenceNumber: UInt32 = 0
+    private let sequenceLock = NSLock()
 
     func connect(targetIP: String, port: UInt16 = 9050) {
         let host = NWEndpoint.Host(targetIP)
@@ -19,7 +20,10 @@ class BinaryUDPStreamer {
     func sendPacket(headPos: SIMD3<Float>, headRot: simd_quatf, leftHand: HandPacketData?, rightHand: HandPacketData?) {
         guard let connection = connection else { return }
 
-        sequenceNumber += 1
+        sequenceLock.lock()
+        sequenceNumber &+= 1
+        let currentSequence = sequenceNumber
+        sequenceLock.unlock()
 
         let dummyBone = BoneTransform(position: Vector3f(x: 0, y: 0, z: 0), orientation: Quaternionf(w: 1, x: 0, y: 0, z: 0))
         let dummyJoints: HandJointsTuple = (
@@ -55,7 +59,7 @@ class BinaryUDPStreamer {
 
         var packet = TrackingPacket(
             magic: 0x52565049,
-            sequence: sequenceNumber,
+            sequence: currentSequence,
             timestamp: Date().timeIntervalSince1970,
             headPosition: Vector3f(x: headPos.x, y: headPos.y, z: headPos.z),
             headRotation: Quaternionf(w: headRot.real, x: headRot.imag.x, y: headRot.imag.y, z: headRot.imag.z),

@@ -9,36 +9,62 @@ enum HandGestureType {
     case pointing
 }
 
-class HandGestureProcessor: ObservableObject {
-    @Published var leftGesture: HandGestureType = .none
-    @Published var rightGesture: HandGestureType = .none
+/// Converts continuous hand measurements into stable interaction states.
+final class HandGestureProcessor: ObservableObject {
+    @Published private(set) var leftGesture: HandGestureType = .none
+    @Published private(set) var rightGesture: HandGestureType = .none
 
     private var wasLeftPinching = false
     private var wasRightPinching = false
+    private var leftPointingFrames = 0
+    private var rightPointingFrames = 0
 
     func processHandState(leftHand: HandPacketData?, rightHand: HandPacketData?) {
-        leftGesture = updateGestureState(hand: leftHand, wasPinching: &wasLeftPinching)
-        rightGesture = updateGestureState(hand: rightHand, wasPinching: &wasRightPinching)
+        leftGesture = updateGestureState(
+            hand: leftHand,
+            wasPinching: &wasLeftPinching,
+            pointingFrames: &leftPointingFrames
+        )
+        rightGesture = updateGestureState(
+            hand: rightHand,
+            wasPinching: &wasRightPinching,
+            pointingFrames: &rightPointingFrames
+        )
     }
 
-    private func updateGestureState(hand: HandPacketData?, wasPinching: inout Bool) -> HandGestureType {
-        guard let hand = hand, hand.isTracked == 1 else {
+    private func updateGestureState(
+        hand: HandPacketData?,
+        wasPinching: inout Bool,
+        pointingFrames: inout Int
+    ) -> HandGestureType {
+        guard let hand, hand.isTracked == 1 else {
             wasPinching = false
+            pointingFrames = 0
             return .none
         }
 
-        let isPinchingNow = (hand.isPinching == 1)
-
+        let isPinchingNow = hand.isPinching == 1
         if isPinchingNow && !wasPinching {
             wasPinching = true
+            pointingFrames = 0
             return .pinchStart
-        } else if isPinchingNow && wasPinching {
+        }
+        if isPinchingNow {
             return .pinching
-        } else if !isPinchingNow && wasPinching {
+        }
+        if wasPinching {
             wasPinching = false
             return .pinchRelease
         }
 
-        return .none
+        // Require several consecutive frames to avoid flickering on a single
+        // noisy curl estimate. Index is extended while the other fingers curl.
+        let curls = hand.curls
+        let looksLikePoint = curls.index < 0.28 &&
+            curls.middle > 0.48 &&
+            curls.ring > 0.48 &&
+            curls.pinky > 0.42
+        pointingFrames = looksLikePoint ? min(pointingFrames + 1, 8) : 0
+        return pointingFrames >= 3 ? .pointing : .none
     }
 }

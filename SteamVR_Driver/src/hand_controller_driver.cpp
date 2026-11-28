@@ -58,7 +58,15 @@ void HandControllerDriver::ConvertVision21ToSteamVR31(
     float curlPinky  = CalculateFingerAngleCurl(handData.joints[17], handData.joints[18], handData.joints[20]);
 
     MyFingerCurls curls = { curlThumb, curlIndex, curlMiddle, curlRing, curlPinky };
-    MyFingerSplays splays = { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f };
+    // Use the measured MCP spread from Vision instead of flattening every
+    // finger into the palm plane. Values are normalized to [-1, 1].
+    MyFingerSplays splays = {
+        handData.splays.thumb,
+        handData.splays.index,
+        handData.splays.middle,
+        handData.splays.ring,
+        handData.splays.pinky
+    };
 
     static MyHandSimulation sim;
     sim.ComputeSkeletonTransforms(role, curls, splays, outBones);
@@ -287,13 +295,46 @@ void HandControllerDriver::UpdateHandPose(const HandPacketData& handData, const 
                 float upY = rZ * fwdX - rX * fwdZ;
                 float upZ = rX * fwdY - rY * fwdX;
 
-                double trace = rX + upY + fwdZ;
-                if (trace > 0) {
-                    double s = 0.5 / sqrt(trace + 1.0);
-                    qWrist.w = 0.25 / s;
-                    qWrist.x = (upZ - fwdY) * s;
-                    qWrist.y = (fwdX - rZ) * s;
-                    qWrist.z = (rY - upX) * s;
+                // Convert the palm basis to a quaternion for all matrix
+                // quadrants. The previous trace-only branch silently returned
+                // identity whenever the palm rotated beyond 180-degree regions.
+                const double m00 = rX,   m01 = upX,  m02 = fwdX;
+                const double m10 = rY,   m11 = upY,  m12 = fwdY;
+                const double m20 = rZ,   m21 = upZ,  m22 = fwdZ;
+                const double trace = m00 + m11 + m22;
+                if (trace > 0.0) {
+                    const double s = std::sqrt(trace + 1.0) * 2.0;
+                    qWrist.w = 0.25 * s;
+                    qWrist.x = (m21 - m12) / s;
+                    qWrist.y = (m02 - m20) / s;
+                    qWrist.z = (m10 - m01) / s;
+                } else if (m00 > m11 && m00 > m22) {
+                    const double s = std::sqrt(1.0 + m00 - m11 - m22) * 2.0;
+                    qWrist.w = (m21 - m12) / s;
+                    qWrist.x = 0.25 * s;
+                    qWrist.y = (m01 + m10) / s;
+                    qWrist.z = (m02 + m20) / s;
+                } else if (m11 > m22) {
+                    const double s = std::sqrt(1.0 + m11 - m00 - m22) * 2.0;
+                    qWrist.w = (m02 - m20) / s;
+                    qWrist.x = (m01 + m10) / s;
+                    qWrist.y = 0.25 * s;
+                    qWrist.z = (m12 + m21) / s;
+                } else {
+                    const double s = std::sqrt(1.0 + m22 - m00 - m11) * 2.0;
+                    qWrist.w = (m10 - m01) / s;
+                    qWrist.x = (m02 + m20) / s;
+                    qWrist.y = (m12 + m21) / s;
+                    qWrist.z = 0.25 * s;
+                }
+                const double qLength = std::sqrt(
+                    qWrist.w * qWrist.w + qWrist.x * qWrist.x +
+                    qWrist.y * qWrist.y + qWrist.z * qWrist.z);
+                if (qLength > 1e-6) {
+                    qWrist.w /= qLength;
+                    qWrist.x /= qLength;
+                    qWrist.y /= qLength;
+                    qWrist.z /= qLength;
                 }
             }
         }
@@ -342,10 +383,10 @@ void HandControllerDriver::UpdateHandPose(const HandPacketData& handData, const 
             if (btnGripClick && gripVal < 0.5f) {
                 gripVal = 1.0f;
             }
-        } else if (handData.isPinching == 1) {
-            trigVal = 1.0f;
-            btnPrimary = true;
         }
+        // Finger tracking is telemetry/skeleton data only. Never synthesize
+        // controller buttons, trigger or grip from hand gestures. Those inputs
+        // are exclusively supplied by the paired physical GameController.
 
         bool isStickTouched = (std::abs(stickX) > 0.05f || std::abs(stickY) > 0.05f);
 
