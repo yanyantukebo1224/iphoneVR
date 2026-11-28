@@ -16,6 +16,12 @@ final class MoonlightVRViewController: UIViewController, MTKViewDelegate, URLSes
 
     private let textureLock = NSLock()
     private var currentTexture: MTLTexture?
+    private var currentChromaTexture: MTLTexture?
+    // Keep CVMetalTexture wrappers alive for as long as their Metal textures are used.
+    private var currentLumaCVTexture: CVMetalTexture?
+    private var currentChromaCVTexture: CVMetalTexture?
+    private var currentFrameIsFullRange = false
+    private var nv12PipelineState: MTLRenderPipelineState?
 
     private var streamSession: URLSession?
     private var streamTask: URLSessionDataTask?
@@ -74,7 +80,8 @@ final class MoonlightVRViewController: UIViewController, MTKViewDelegate, URLSes
     private func setupPipeline() {
         guard let library = device.makeDefaultLibrary(),
               let vertex = library.makeFunction(name: "vrVertexShader"),
-              let fragment = library.makeFunction(name: "vrDistortionFragmentShader") else {
+              let fragment = library.makeFunction(name: "vrDistortionFragmentShader"),
+              let nv12Fragment = library.makeFunction(name: "vrDistortionNV12FragmentShader") else {
             print("Failed to load VR Metal shader functions")
             return
         }
@@ -86,6 +93,12 @@ final class MoonlightVRViewController: UIViewController, MTKViewDelegate, URLSes
 
         do {
             pipelineState = try device.makeRenderPipelineState(descriptor: descriptor)
+
+            let nv12Descriptor = MTLRenderPipelineDescriptor()
+            nv12Descriptor.vertexFunction = vertex
+            nv12Descriptor.fragmentFunction = nv12Fragment
+            nv12Descriptor.colorAttachments[0].pixelFormat = mtkView.colorPixelFormat
+            nv12PipelineState = try device.makeRenderPipelineState(descriptor: nv12Descriptor)
         } catch {
             print("Failed to create VR render pipeline: \(error)")
         }
@@ -95,34 +108,67 @@ final class MoonlightVRViewController: UIViewController, MTKViewDelegate, URLSes
     func processDecodedFrame(pixelBuffer: CVPixelBuffer) {
         guard let cache = textureCache else { return }
 
-        let width = CVPixelBufferGetWidth(pixelBuffer)
-        let height = CVPixelBufferGetHeight(pixelBuffer)
         let pixelFormat = CVPixelBufferGetPixelFormatType(pixelBuffer)
-        let metalFormat: MTLPixelFormat
 
-        switch pixelFormat {
-        case kCVPixelFormatType_32BGRA:
-            metalFormat = .bgra8Unorm
-        case kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
-             kCVPixelFormatType_420YpCbCr8BiPlanarFullRange:
-            // The current fragment shader expects one RGB texture. NV12 needs a
-            // dedicated two-plane YCbCr shader and is deliberately not misread as BGRA.
+        if pixelFormat == kCVPixelFormatType_32BGRA {
+            let width = CVPixelBufferGetWidth(pixelBuffer)
+            let height = CVPixelBufferGetHeight(pixelBuffer)
+            var cvTexture: CVMetalTexture?
+            let status = CVMetalTextureCacheCreateTextureFromImage(
+                kCFAllocatorDefault, cache, pixelBuffer, nil,
+                .bgra8Unorm, width, height, 0, &cvTexture
+            )
+            guard status == kCVReturnSuccess,
+                  let texture = cvTexture.flatMap(CVMetalTextureGetTexture) else { return }
+
+            textureLock.lock()
+            currentTexture = texture
+            currentChromaTexture = nil
+            currentLumaCVTexture = cvTexture
+            currentChromaCVTexture = nil
+            currentFrameIsFullRange = false
+            textureLock.unlock()
             return
+        }
+
+        let isFullRange: Bool
+        switch pixelFormat {
+        case kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange:
+            isFullRange = false
+        case kCVPixelFormatType_420YpCbCr8BiPlanarFullRange:
+            isFullRange = true
         default:
             return
         }
 
-        var cvTexture: CVMetalTexture?
-        let status = CVMetalTextureCacheCreateTextureFromImage(
+        guard CVPixelBufferGetPlaneCount(pixelBuffer) == 2 else { return }
+        let lumaWidth = CVPixelBufferGetWidthOfPlane(pixelBuffer, 0)
+        let lumaHeight = CVPixelBufferGetHeightOfPlane(pixelBuffer, 0)
+        let chromaWidth = CVPixelBufferGetWidthOfPlane(pixelBuffer, 1)
+        let chromaHeight = CVPixelBufferGetHeightOfPlane(pixelBuffer, 1)
+
+        var lumaCVTexture: CVMetalTexture?
+        var chromaCVTexture: CVMetalTexture?
+        let lumaStatus = CVMetalTextureCacheCreateTextureFromImage(
             kCFAllocatorDefault, cache, pixelBuffer, nil,
-            metalFormat, width, height, 0, &cvTexture
+            .r8Unorm, lumaWidth, lumaHeight, 0, &lumaCVTexture
+        )
+        let chromaStatus = CVMetalTextureCacheCreateTextureFromImage(
+            kCFAllocatorDefault, cache, pixelBuffer, nil,
+            .rg8Unorm, chromaWidth, chromaHeight, 1, &chromaCVTexture
         )
 
-        guard status == kCVReturnSuccess,
-              let texture = cvTexture.flatMap(CVMetalTextureGetTexture) else { return }
+        guard lumaStatus == kCVReturnSuccess,
+              chromaStatus == kCVReturnSuccess,
+              let lumaTexture = lumaCVTexture.flatMap(CVMetalTextureGetTexture),
+              let chromaTexture = chromaCVTexture.flatMap(CVMetalTextureGetTexture) else { return }
 
         textureLock.lock()
-        currentTexture = texture
+        currentTexture = lumaTexture
+        currentChromaTexture = chromaTexture
+        currentLumaCVTexture = lumaCVTexture
+        currentChromaCVTexture = chromaCVTexture
+        currentFrameIsFullRange = isFullRange
         textureLock.unlock()
     }
 
@@ -137,11 +183,21 @@ final class MoonlightVRViewController: UIViewController, MTKViewDelegate, URLSes
 
         textureLock.lock()
         let texture = currentTexture
+        let chromaTexture = currentChromaTexture
+        let isFullRange = currentFrameIsFullRange
         textureLock.unlock()
 
-        encoder.setRenderPipelineState(pipeline)
-        if let texture {
+        if let chromaTexture, let nv12PipelineState {
+            var fullRangeFlag: UInt32 = isFullRange ? 1 : 0
+            encoder.setRenderPipelineState(nv12PipelineState)
             encoder.setFragmentTexture(texture, index: 0)
+            encoder.setFragmentTexture(chromaTexture, index: 1)
+            encoder.setFragmentBytes(&fullRangeFlag, length: MemoryLayout<UInt32>.size, index: 0)
+        } else {
+            encoder.setRenderPipelineState(pipeline)
+            if let texture {
+                encoder.setFragmentTexture(texture, index: 0)
+            }
         }
         encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 6)
         encoder.endEncoding()
@@ -273,6 +329,10 @@ final class MoonlightVRViewController: UIViewController, MTKViewDelegate, URLSes
 
             textureLock.lock()
             currentTexture = texture
+            currentChromaTexture = nil
+            currentLumaCVTexture = nil
+            currentChromaCVTexture = nil
+            currentFrameIsFullRange = false
             textureLock.unlock()
         } catch {
             print("MJPEG texture upload failed: \(error)")
