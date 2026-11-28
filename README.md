@@ -7,8 +7,9 @@ iPhone単体を**SteamVR対応の6DoF頭部トラッキング ＋ 両手指21関
 ## 🚀 主な機能・特徴
 
 1. **🥽 VR HMD 映像表示（実験段階）**:
-   - 現在のHMDアプリはPCキャプチャ映像をHTTP MJPEGで受信する暫定経路です。
-   - MetalによるSBS表示・歪み補正シェーダーはありますが、Moonlight CoreのセッションとVR Metal描画はまだ統合されていません。
+   - 現在のHMDアプリはPC画面キャプチャをHTTP MJPEGで受信する暫定経路です。これは現状モノスコピックなデスクトップミラーであり、SteamVRの左右別レンダーターゲットを取得する経路はまだ実装されていません。
+   - 以前のシェーダーは16:9映像を左右の目へ複製していました。この挙動を削除し、SBS（左目・右目が別画像）入力でない場合は「MONOSCOPIC SOURCE」と表示してVR映像として誤表示しないようにしました。
+   - SBS入力時は左右の半分を別々の目へ割り当て、レンズ歪み補正を適用します。ただし、本物の立体視にはPC側から左右別画像を含むSBSストリームを供給する必要があります。
    - `processDecodedFrame(pixelBuffer:)` はBGRAとNV12（Video Range / Full Range）を受け取り、CVMetalTextureCache経由でMetalへ渡せます。NV12は2プレーンのY/CbCrを専用YUVシェーダーで変換します。
    - 既存Moonlightの `VideoDecoderRenderer` にも、H.264/HEVCのVideoToolboxデコード済みCVPixelBufferを受け取る任意コールバックを追加しました。既存の `AVSampleBufferDisplayLayer` 表示は維持し、追加デコードに失敗しても従来表示を妨げない構成です。
    - HMDターゲットには `MoonlightMetalFrameSink` を追加し、デコード済みフレームを `MoonlightVRViewController.processDecodedFrame` へ渡すためのMain-thread adapterを用意しました。ただし、Moonlight Core自体はまだMoonlightHMDターゲットへ統合されておらず、StreamManagerのコールバックからこのsinkを生成・接続する処理は未完了です。現在のMJPEG経路は引き続き暫定です。
@@ -18,9 +19,10 @@ iPhone単体を**SteamVR対応の6DoF頭部トラッキング ＋ 両手指21関
    - 各関節のconfidenceを確認し、低信頼点は除外。手の見かけの大きさからカメラ相対深度を推定し、手ごとに関節座標を平滑化します。
    - 親指・人差し指・中指・薬指・小指のカール値を関節角度から算出し、SteamVR側の31ボーン変換へ渡します。
    - MCP（指の付け根）の相対位置から指の開き（splay）も推定し、PC側のSteamVRスケルトン生成へ反映します。
-   - 手のみで操作する場合、親指と人差し指の距離をアナログTrigger、中央3本のカール平均をアナログGripへ割り当てます。物理ゲームパッド接続時は物理入力を優先します。
+   - 指の骨格・関節位置・カール・開きはトラッキングデータとして送信します。ボタン・Trigger・Grip・スティックはGameController.frameworkで接続した物理コントローラーからのみ取得し、手のジェスチャーで代用しません。
    - PC側の手首姿勢クォータニオン変換は、回転行列のtraceが正の場合だけでなく全分岐を処理するよう修正しました。特定方向を向いた際に姿勢が恒等回転へ戻る問題を避けます。
-   - ピンチ判定は開始/解除で異なる閾値を使うヒステリシスを導入し、Vision処理キューとの状態共有もロックで保護。複数フレームで確認するポインティング判定もあります。
+   - Vision入力の画像向きをiPhoneのLandscapeLeft/Rightに合わせるよう修正しました。従来はARFrameのカメラ画像を常に.upとして処理していたため、ランドスケープ時に手の検出方向が90/180度ずれる可能性がありました。
+   - カメラ権限・ARKit開始失敗・割り込み・検出中/未検出をアプリの状態表示へ出すようにしました。
    - iPhone16eのようにLiDARを搭載しない機種では深度は推定値です。Quest相当の正確な3D関節追跡を保証するものではなく、実機での座標・遅延・安定性の検証が必要です。
 3. **🎮 Nintendo Switch コントローラー ＆ Gamepad 連携（カメラトラッキング融合）**:
    - `GameController.framework` により、iPhoneにBluetooth接続した Nintendo Switch Joy-Con (L/R) や Switch Pro Controller、Xbox/PSコントローラーを自動認識。
