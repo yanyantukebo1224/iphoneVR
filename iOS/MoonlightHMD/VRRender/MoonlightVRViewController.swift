@@ -240,7 +240,7 @@ final class MoonlightVRViewController: UIViewController, MTKViewDelegate, URLSes
                 receiveBuffer.removeSubrange(receiveBuffer.startIndex..<start.lowerBound)
             }
 
-            guard let end = receiveBuffer.range(of: eoi, range: start.lowerBound..<receiveBuffer.endIndex) else {
+            guard let end = receiveBuffer.range(of: eoi, options: [], in: start.lowerBound..<receiveBuffer.endIndex) else {
                 if receiveBuffer.count > maxJPEGFrameSize {
                     print("Dropping oversized/incomplete MJPEG frame")
                     receiveBuffer.removeAll(keepingCapacity: true)
