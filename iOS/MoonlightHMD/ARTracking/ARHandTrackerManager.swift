@@ -95,8 +95,7 @@ final class ARHandTrackerManager: NSObject, ARSessionDelegate, ObservableObject 
         var newRight: HandPacketData?
 
         for observation in results ?? [] {
-            guard let chirality = observation.chirality as VNChirality? else { continue }
-            let side: UInt32 = chirality == .left ? 0 : 1
+            let side: UInt32 = observation.chirality == .left ? 0 : 1
             guard let hand = buildHandData(from: observation, chirality: side) else { continue }
             if side == 0 { newLeft = hand } else { newRight = hand }
         }
