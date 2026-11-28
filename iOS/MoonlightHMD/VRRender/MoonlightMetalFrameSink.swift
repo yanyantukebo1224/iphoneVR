@@ -2,8 +2,8 @@ import CoreMedia
 import CoreVideo
 import Foundation
 
-/// Adapter between Moonlight's decoded-frame callback and the HMD Metal renderer.
-/// The callback may arrive off-main; the renderer's texture state is updated on main.
+/// Bridges Moonlight's decoded-frame callback to the HMD Metal renderer.
+/// Swift ARC keeps the CVPixelBuffer alive while the main-queue closure captures it.
 final class MoonlightMetalFrameSink {
     weak var renderer: MoonlightVRViewController?
 
@@ -12,11 +12,7 @@ final class MoonlightMetalFrameSink {
     }
 
     func consume(pixelBuffer: CVPixelBuffer, presentationTime: CMTime) {
-        // The Moonlight callback's pixel buffer is only guaranteed valid during
-        // the callback. Retain it across an asynchronous hop to the main queue.
-        CVPixelBufferRetain(pixelBuffer)
-        let deliver = { [weak self] in
-            defer { CVPixelBufferRelease(pixelBuffer) }
+        let deliver = { [weak self, pixelBuffer] in
             guard let self, let renderer = self.renderer else { return }
             renderer.processDecodedFrame(pixelBuffer: pixelBuffer)
         }
