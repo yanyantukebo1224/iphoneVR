@@ -17,6 +17,7 @@
 		A10000082C12345600000008 /* GameControllerManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000082C12345600000008 /* GameControllerManager.swift */; };
 		A10000092C12345600000009 /* MoonlightPairingManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000092C12345600000009 /* MoonlightPairingManager.swift */; };
 		A100000A2C1234560000000A /* VRSettingsManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = B100000A2C1234560000000A /* VRSettingsManager.swift */; };
+		A100000B2C1234560000000B /* MoonlightMetalFrameSink.swift in Sources */ = {isa = PBXBuildFile; fileRef = B100000B2C1234560000000B /* MoonlightMetalFrameSink.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -31,6 +32,7 @@
 		B10000082C12345600000008 /* GameControllerManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = GameControllerManager.swift; path = MoonlightHMD/Input/GameControllerManager.swift; sourceTree = "<group>"; };
 		B10000092C12345600000009 /* MoonlightPairingManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MoonlightPairingManager.swift; path = MoonlightHMD/Network/MoonlightPairingManager.swift; sourceTree = "<group>"; };
 		B100000A2C1234560000000A /* VRSettingsManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = VRSettingsManager.swift; path = MoonlightHMD/ARTracking/VRSettingsManager.swift; sourceTree = "<group>"; };
+		B100000B2C1234560000000B /* MoonlightMetalFrameSink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MoonlightMetalFrameSink.swift; path = MoonlightHMD/VRRender/MoonlightMetalFrameSink.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -45,6 +47,7 @@
 				B10000082C12345600000008 /* GameControllerManager.swift */,
 				B100000A2C1234560000000A /* VRSettingsManager.swift */,
 				B10000042C12345600000004 /* MoonlightVRViewController.swift */,
+				B100000B2C1234560000000B /* MoonlightMetalFrameSink.swift */,
 				B10000052C12345600000005 /* DistortionShader.metal */,
 				B10000062C12345600000006 /* MoonlightHMDApp.swift */,
 				C10000002C12345600000000 /* MoonlightHMD.app */,
@@ -110,6 +113,7 @@
 				A10000082C12345600000008 /* GameControllerManager.swift in Sources */,
 				A100000A2C1234560000000A /* VRSettingsManager.swift in Sources */,
 				A10000042C12345600000004 /* MoonlightVRViewController.swift in Sources */,
+				A100000B2C1234560000000B /* MoonlightMetalFrameSink.swift in Sources */,
 				A10000052C12345600000005 /* DistortionShader.metal in Sources */,
 				A10000062C12345600000006 /* MoonlightHMDApp.swift in Sources */,
 			);
