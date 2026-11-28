@@ -3,6 +3,8 @@ import ARKit
 import Vision
 import Combine
 import UIKit
+import AVFoundation
+import ImageIO
 import simd
 
 /// Rear-camera hand tracking. Vision supplies 2D joints; depth is estimated from
@@ -22,6 +24,9 @@ final class ARHandTrackerManager: NSObject, ARSessionDelegate, ObservableObject 
     @Published var headRotation: simd_quatf = simd_quatf(real: 1, imag: .zero)
     @Published var leftHandData: HandPacketData?
     @Published var rightHandData: HandPacketData?
+    @Published private(set) var trackingStatus: String = "Not started"
+    @Published private(set) var detectedHandCount: Int = 0
+    private var visionImageOrientation: CGImagePropertyOrientation = .up
 
     var onTrackingDataUpdated: ((SIMD3<Float>, simd_quatf, HandPacketData?, HandPacketData?) -> Void)?
 
@@ -32,17 +37,82 @@ final class ARHandTrackerManager: NSObject, ARSessionDelegate, ObservableObject 
     }
 
     func startTracking() {
-        let configuration = ARWorldTrackingConfiguration()
-        configuration.worldAlignment = .gravity
-        session.run(configuration, options: [.resetTracking, .removeExistingAnchors])
+        guard ARWorldTrackingConfiguration.isSupported else {
+            DispatchQueue.main.async { self.trackingStatus = "ARKit world tracking unsupported" }
+            return
+        }
+
+        let runSession: () -> Void = { [weak self] in
+            guard let self else { return }
+            let configuration = ARWorldTrackingConfiguration()
+            configuration.worldAlignment = .gravity
+            self.visionImageOrientation = Self.imageOrientationForCurrentInterface()
+            self.session.run(configuration, options: [.resetTracking, .removeExistingAnchors])
+            DispatchQueue.main.async { self.trackingStatus = "Camera running; searching for hands" }
+        }
+
+        switch AVCaptureDevice.authorizationStatus(for: .video) {
+        case .authorized:
+            runSession()
+        case .notDetermined:
+            AVCaptureDevice.requestAccess(for: .video) { granted in
+                DispatchQueue.main.async {
+                    guard granted else {
+                        self.trackingStatus = "Camera permission denied"
+                        return
+                    }
+                    runSession()
+                }
+            }
+        case .denied, .restricted:
+            DispatchQueue.main.async { self.trackingStatus = "Camera permission denied — enable it in Settings" }
+        @unknown default:
+            DispatchQueue.main.async { self.trackingStatus = "Unknown camera authorization state" }
+        }
+    }
+
+    private static func imageOrientationForCurrentInterface() -> CGImagePropertyOrientation {
+        let orientation = UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .first?.interfaceOrientation ?? .landscapeRight
+        // ARFrame.capturedImage is in camera sensor orientation. Convert it to
+        // the current landscape interface orientation before Vision inference.
+        switch orientation {
+        case .landscapeLeft: return .up
+        case .landscapeRight: return .down
+        case .portrait: return .right
+        case .portraitUpsideDown: return .left
+        default: return .up
+        }
     }
 
     func stopTracking() {
         session.pause()
+        DispatchQueue.main.async {
+            self.trackingStatus = "Stopped"
+            self.detectedHandCount = 0
+            self.leftHandData = nil
+            self.rightHandData = nil
+        }
         smoothingLock.lock()
         smoothedJoints = [nil, nil]
         pinchStates = [false, false]
         smoothingLock.unlock()
+    }
+
+    func session(_ session: ARSession, didFailWithError error: Error) {
+        DispatchQueue.main.async {
+            self.trackingStatus = "ARKit error: \(error.localizedDescription)"
+        }
+    }
+
+    func sessionWasInterrupted(_ session: ARSession) {
+        DispatchQueue.main.async { self.trackingStatus = "Camera interrupted" }
+    }
+
+    func sessionInterruptionEnded(_ session: ARSession) {
+        DispatchQueue.main.async { self.trackingStatus = "Camera resumed; searching for hands" }
+        startTracking()
     }
 
     func session(_ session: ARSession, didUpdate frame: ARFrame) {
@@ -71,7 +141,11 @@ final class ARHandTrackerManager: NSObject, ARSessionDelegate, ObservableObject 
                 self.processingStateLock.unlock()
             }
 
-            let handler = VNImageRequestHandler(cvPixelBuffer: pixelBuffer, orientation: .up, options: [:])
+            let handler = VNImageRequestHandler(
+                cvPixelBuffer: pixelBuffer,
+                orientation: self.visionImageOrientation,
+                options: [:]
+            )
             do {
                 try handler.perform([self.handPoseRequest])
                 self.processHandObservation(
@@ -95,7 +169,8 @@ final class ARHandTrackerManager: NSObject, ARSessionDelegate, ObservableObject 
         var newLeft: HandPacketData?
         var newRight: HandPacketData?
 
-        for observation in results ?? [] {
+        let observations = results ?? []
+        for observation in observations {
             let side: UInt32 = observation.chirality == .left ? 0 : 1
             guard let hand = buildHandData(from: observation, chirality: side) else { continue }
             if side == 0 { newLeft = hand } else { newRight = hand }
@@ -117,6 +192,10 @@ final class ARHandTrackerManager: NSObject, ARSessionDelegate, ObservableObject 
         DispatchQueue.main.async {
             self.leftHandData = newLeft
             self.rightHandData = newRight
+            self.detectedHandCount = observations.count
+            self.trackingStatus = observations.isEmpty
+                ? "Camera running; no hands detected"
+                : "Tracking \(observations.count) hand(s)"
         }
         onTrackingDataUpdated?(headPosition, headRotation, newLeft, newRight)
     }
