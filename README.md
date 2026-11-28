@@ -6,13 +6,14 @@ iPhone単体を**SteamVR対応の6DoF頭部トラッキング ＋ 両手指21関
 
 ## 🚀 主な機能・特徴
 
-1. **🥽 Moonlight VR HMD (SBS 3D / 低遅延デコード)**:
-   - Moonlight core と VideoToolbox による超低遅延 CVPixelBuffer デコード。
-   - `CVMetalTextureCache` を用いたゼロコピー Metal レンダリング＆左右眼レンズ歪み補正シェーダー。
-2. **🖐️ 21関節フィンガートラッキングの完全動作**:
-   - Apple Vision Framework（21関節検出）と各指（親指・人差し指・中指・薬指・小指）の個別 Curl（曲がり度合）計算。
-   - SteamVR OpenVR Skeletal 31ボーン構造への完全マッピング（各指独立の握り・開き・ピース・グー・パー・個別指動作）。
-   - 適応型平滑化（One Euro Filter）によるブレ・ジッターの抑制。
+1. **🥽 VR HMD 映像表示（実験段階）**:
+   - 現在のHMDアプリはPCキャプチャ映像をHTTP MJPEGで受信する暫定経路です。
+   - MetalによるSBS表示・歪み補正シェーダーはありますが、Moonlight CoreのセッションとVR Metal描画はまだ統合されていません。
+   - VideoToolboxのデコード済みCVPixelBufferをVR描画へ渡す経路、およびNV12用YUVシェーダーは今後の実装項目です。
+2. **🖐️ Vision 21ランドマーク検出（実験段階）**:
+   - Apple Vision Frameworkで21点の手ランドマークを検出してSteamVR側へ送信します。
+   - 現在の深度は推定値を含み、Quest相当の関節ごとの正確な3D姿勢を保証するものではありません。
+   - 実機での追跡精度・遅延・安定性の検証が必要です。
 3. **🎮 Nintendo Switch コントローラー ＆ Gamepad 連携（カメラトラッキング融合）**:
    - `GameController.framework` により、iPhoneにBluetooth接続した Nintendo Switch Joy-Con (L/R) や Switch Pro Controller、Xbox/PSコントローラーを自動認識。
    - 物理コントローラーのボタン（ABXY, Trigger/ZL/ZR, Grip/L/R, スティック, スティック押し込み, メニュー）をSteamVR Inputに連動。
