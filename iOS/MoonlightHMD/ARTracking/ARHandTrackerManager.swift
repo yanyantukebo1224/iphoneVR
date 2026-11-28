@@ -15,6 +15,7 @@ final class ARHandTrackerManager: NSObject, ARSessionDelegate, ObservableObject 
     private var isProcessingHandFrame = false
     private let smoothingLock = NSLock()
     private var smoothedJoints: [[SIMD3<Float>]?] = [nil, nil]
+    private var pinchStates: [Bool] = [false, false]
     private let smoothingFactor: Float = 0.42
 
     @Published var headPosition: SIMD3<Float> = .zero
@@ -40,6 +41,7 @@ final class ARHandTrackerManager: NSObject, ARSessionDelegate, ObservableObject 
         session.pause()
         smoothingLock.lock()
         smoothedJoints = [nil, nil]
+        pinchStates = [false, false]
         smoothingLock.unlock()
     }
 
@@ -235,11 +237,14 @@ final class ARHandTrackerManager: NSObject, ARSessionDelegate, ObservableObject 
         let indexTip = normalized[8]
         let pinchDistance = valid[4] && valid[8] ? simd_distance(thumbTip, indexTip) : 1
         // Hysteresis prevents rapid pinch on/off flicker around one threshold.
-        let wasPinching = chirality == 0
-            ? (leftHandData?.isPinching == 1)
-            : (rightHandData?.isPinching == 1)
+        let sideIndexForPinch = Int(chirality)
+        smoothingLock.lock()
+        let wasPinching = pinchStates[sideIndexForPinch]
         let pinchThreshold: Float = wasPinching ? 0.075 : 0.050
-        let isPinching: UInt32 = valid[4] && valid[8] && pinchDistance < pinchThreshold ? 1 : 0
+        let isPinchingNow = valid[4] && valid[8] && pinchDistance < pinchThreshold
+        pinchStates[sideIndexForPinch] = isPinchingNow
+        smoothingLock.unlock()
+        let isPinching: UInt32 = isPinchingNow ? 1 : 0
 
         return HandPacketData(
             chirality: chirality,
