@@ -8,6 +8,7 @@
 
 #import "VideoDecoderRenderer.h"
 #import "StreamView.h"
+#import <VideoToolbox/VideoToolbox.h>
 
 #include <libavcodec/avcodec.h>
 #include <libavcodec/cbs.h>
@@ -18,6 +19,36 @@
 // Private libavformat API for writing the AV1 Codec Configuration Box
 extern int ff_isom_write_av1c(AVIOContext *pb, const uint8_t *buf, int size,
                               int write_seq_header);
+
+static void MoonlightMetalDecompressionOutput(
+    void *decompressionOutputRefCon,
+    void *sourceFrameRefCon,
+    OSStatus status,
+    VTDecodeInfoFlags infoFlags,
+    CVImageBufferRef imageBuffer,
+    CMTime presentationTimeStamp,
+    CMTime presentationDuration) {
+    (void)sourceFrameRefCon;
+    (void)infoFlags;
+    (void)presentationDuration;
+
+    if (status != noErr || imageBuffer == NULL) {
+        return;
+    }
+
+    VideoDecoderRenderer *renderer = (__bridge VideoDecoderRenderer *)decompressionOutputRefCon;
+    MoonlightDecodedFrameHandler handler = renderer.decodedFrameHandler;
+    if (handler == nil) {
+        return;
+    }
+
+    CVPixelBufferRef pixelBuffer = (CVPixelBufferRef)imageBuffer;
+    CVPixelBufferRetain(pixelBuffer);
+    dispatch_async(dispatch_get_main_queue(), ^{
+        handler(pixelBuffer, presentationTimeStamp);
+        CVPixelBufferRelease(pixelBuffer);
+    });
+}
 
 @implementation VideoDecoderRenderer {
     StreamView* _view;
@@ -35,6 +66,7 @@ extern int ff_isom_write_av1c(AVIOContext *pb, const uint8_t *buf, int size,
     
     CADisplayLink* _displayLink;
     BOOL framePacing;
+    VTDecompressionSessionRef metalDecompressionSession;
 }
 
 - (void)reinitializeDisplayLayer
@@ -143,6 +175,56 @@ int DrSubmitDecodeUnit(PDECODE_UNIT decodeUnit);
 - (void)stop
 {
     [_displayLink invalidate];
+    if (metalDecompressionSession != NULL) {
+        VTDecompressionSessionWaitForAsynchronousFrames(metalDecompressionSession);
+        VTDecompressionSessionInvalidate(metalDecompressionSession);
+        CFRelease(metalDecompressionSession);
+        metalDecompressionSession = NULL;
+    }
+}
+
+- (void)recreateMetalDecompressionSession
+{
+    if (metalDecompressionSession != NULL) {
+        VTDecompressionSessionWaitForAsynchronousFrames(metalDecompressionSession);
+        VTDecompressionSessionInvalidate(metalDecompressionSession);
+        CFRelease(metalDecompressionSession);
+        metalDecompressionSession = NULL;
+    }
+
+    // AV1 remains on the existing display-layer path until its VideoToolbox
+    // decoder availability and output formats are verified on target devices.
+    if (formatDesc == NULL || !(videoFormat & (VIDEO_FORMAT_MASK_H264 | VIDEO_FORMAT_MASK_H265))) {
+        return;
+    }
+
+    NSDictionary *pixelBufferAttributes = @{
+        (__bridge NSString *)kCVPixelBufferPixelFormatTypeKey: @(kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange),
+        (__bridge NSString *)kCVPixelBufferMetalCompatibilityKey: @YES,
+        (__bridge NSString *)kCVPixelBufferIOSurfacePropertiesKey: @{}
+    };
+    NSDictionary *decoderSpecification = @{
+        (__bridge NSString *)kVTVideoDecoderSpecification_RequireHardwareAcceleratedVideoDecoder: @YES
+    };
+
+    VTDecompressionOutputCallbackRecord callbackRecord = {
+        .decompressionOutputCallback = MoonlightMetalDecompressionOutput,
+        .decompressionOutputRefCon = (__bridge void *)self
+    };
+
+    OSStatus status = VTDecompressionSessionCreate(
+        kCFAllocatorDefault,
+        formatDesc,
+        (__bridge CFDictionaryRef)decoderSpecification,
+        (__bridge CFDictionaryRef)pixelBufferAttributes,
+        &callbackRecord,
+        &metalDecompressionSession
+    );
+
+    if (status != noErr) {
+        metalDecompressionSession = NULL;
+        Log(LOG_W, @"Could not create optional Metal VideoToolbox decode session: %d", (int)status);
+    }
 }
 
 #define NALU_START_PREFIX_SIZE 3
@@ -507,6 +589,8 @@ int DrSubmitDecodeUnit(PDECODE_UNIT decodeUnit);
             // Unsupported codec!
             abort();
         }
+
+        [self recreateMetalDecompressionSession];
     }
     
     if (formatDesc == NULL) {
@@ -594,7 +678,23 @@ int DrSubmitDecodeUnit(PDECODE_UNIT decodeUnit);
         return DR_NEED_IDR;
     }
 
-    // Enqueue the next frame
+    // Optional parallel VideoToolbox decode tap for the HMD Metal renderer.
+    // The original display-layer renderer remains active for compatibility.
+    if (metalDecompressionSession != NULL) {
+        VTDecodeInfoFlags decodeInfoFlags = 0;
+        OSStatus decodeStatus = VTDecompressionSessionDecodeFrame(
+            metalDecompressionSession,
+            sampleBuffer,
+            kVTDecodeFrame_EnableAsynchronousDecompression,
+            NULL,
+            &decodeInfoFlags
+        );
+        if (decodeStatus != noErr) {
+            Log(LOG_W, @"Metal frame tap decode submission failed: %d", (int)decodeStatus);
+        }
+    }
+
+    // Enqueue the next frame on the existing Moonlight display path.
     [self->displayLayer enqueueSampleBuffer:sampleBuffer];
     
     if (du->frameType == FRAME_TYPE_IDR) {
