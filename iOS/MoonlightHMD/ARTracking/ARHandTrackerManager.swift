@@ -8,6 +8,8 @@ class ARHandTrackerManager: NSObject, ARSessionDelegate, ObservableObject {
     let session = ARSession()
     private let handPoseRequest = VNDetectHumanHandPoseRequest()
     private let processingQueue = DispatchQueue(label: "com.iphonevr.vision.processing", qos: .userInteractive)
+    private let processingStateLock = NSLock()
+    private var isProcessingHandFrame = false
 
     @Published var headPosition: SIMD3<Float> = .zero
     @Published var headRotation: simd_quatf = simd_quatf(real: 1, imag: .zero)
@@ -42,12 +44,33 @@ class ARHandTrackerManager: NSObject, ARSessionDelegate, ObservableObject {
             self.headRotation = rotation
         }
 
+        // Vision can be slower than ARKit's camera callback. Drop intermediate
+        // frames while inference is running instead of building an ever-growing queue.
+        processingStateLock.lock()
+        let shouldProcess = !isProcessingHandFrame
+        if shouldProcess {
+            isProcessingHandFrame = true
+        }
+        processingStateLock.unlock()
+
+        guard shouldProcess else { return }
+
         let pixelBuffer = frame.capturedImage
         processingQueue.async {
+            defer {
+                self.processingStateLock.lock()
+                self.isProcessingHandFrame = false
+                self.processingStateLock.unlock()
+            }
+
             let handler = VNImageRequestHandler(cvPixelBuffer: pixelBuffer, orientation: .up, options: [:])
             do {
                 try handler.perform([self.handPoseRequest])
-                self.processHandObservation(results: self.handPoseRequest.results)
+                self.processHandObservation(
+                    results: self.handPoseRequest.results,
+                    headPosition: position,
+                    headRotation: rotation
+                )
             } catch {
                 print("Vision Hand Error: \(error)")
             }
@@ -55,7 +78,7 @@ class ARHandTrackerManager: NSObject, ARSessionDelegate, ObservableObject {
     }
 
     // 左右の手（21関節 ランドマーク）を絶対に混同せず完璧に安定抽出するメイン処理
-    private func processHandObservation(results: [VNHumanHandPoseObservation]?) {
+    private func processHandObservation(results: [VNHumanHandPoseObservation]?, headPosition: SIMD3<Float>, headRotation: simd_quatf) {
         var newLeft: HandPacketData?
         var newRight: HandPacketData?
 
