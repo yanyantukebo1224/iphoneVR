@@ -48,7 +48,7 @@ class GameControllerManager: ObservableObject {
             self.isConnected = !controllers.isEmpty
 
             if controllers.isEmpty {
-                self.controllerStatusDescription = "No Gamepad Connected (Hand Tracking Mode)"
+                self.controllerStatusDescription = "No physical controller connected"
                 self.leftController = nil
                 self.rightController = nil
                 self.primaryController = nil
@@ -113,11 +113,13 @@ class GameControllerManager: ObservableObject {
             } else if isStrictLeft {
                 if chirality == 0 { selectedController = controllers.first }
             } else {
-                // 両手対応の通常ゲームパッド
-                if chirality == 1 {
+                // A single full-size controller drives both virtual hands:
+                // left hand receives its left stick/trigger, right hand its
+                // right stick/trigger. With two pads, assign one per hand.
+                if controllers.count > 1 {
+                    selectedController = chirality == 0 ? controllers[0] : controllers[1]
+                } else {
                     selectedController = controllers.first
-                } else if controllers.count > 1 {
-                    selectedController = controllers[1]
                 }
             }
         }
