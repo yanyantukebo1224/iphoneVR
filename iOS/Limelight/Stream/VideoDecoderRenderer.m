@@ -41,6 +41,9 @@ static void MoonlightMetalDecompressionOutput(
     }
 
     VideoDecoderRenderer *renderer = (__bridge VideoDecoderRenderer *)decompressionOutputRefCon;
+    if (renderer.decodedFrameHandler == nil) {
+        return;
+    }
     [renderer enqueueMetalDecodedPixelBuffer:(CVPixelBufferRef)imageBuffer
                             presentationTime:presentationTimeStamp];
 }
@@ -243,7 +246,8 @@ int DrSubmitDecodeUnit(PDECODE_UNIT decodeUnit);
 
     // AV1 remains on the existing display-layer path until its VideoToolbox
     // decoder availability and output formats are verified on target devices.
-    if (formatDesc == NULL || !(videoFormat & (VIDEO_FORMAT_MASK_H264 | VIDEO_FORMAT_MASK_H265))) {
+    if (self.decodedFrameHandler == nil || formatDesc == NULL ||
+        !(videoFormat & (VIDEO_FORMAT_MASK_H264 | VIDEO_FORMAT_MASK_H265))) {
         return;
     }
 
