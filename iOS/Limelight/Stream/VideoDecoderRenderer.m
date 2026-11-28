@@ -20,6 +20,10 @@
 extern int ff_isom_write_av1c(AVIOContext *pb, const uint8_t *buf, int size,
                               int write_seq_header);
 
+@interface VideoDecoderRenderer ()
+- (void)enqueueMetalDecodedPixelBuffer:(CVPixelBufferRef)pixelBuffer presentationTime:(CMTime)presentationTime;
+@end
+
 static void MoonlightMetalDecompressionOutput(
     void *decompressionOutputRefCon,
     void *sourceFrameRefCon,
@@ -37,17 +41,8 @@ static void MoonlightMetalDecompressionOutput(
     }
 
     VideoDecoderRenderer *renderer = (__bridge VideoDecoderRenderer *)decompressionOutputRefCon;
-    MoonlightDecodedFrameHandler handler = renderer.decodedFrameHandler;
-    if (handler == nil) {
-        return;
-    }
-
-    CVPixelBufferRef pixelBuffer = (CVPixelBufferRef)imageBuffer;
-    CVPixelBufferRetain(pixelBuffer);
-    dispatch_async(dispatch_get_main_queue(), ^{
-        handler(pixelBuffer, presentationTimeStamp);
-        CVPixelBufferRelease(pixelBuffer);
-    });
+    [renderer enqueueMetalDecodedPixelBuffer:(CVPixelBufferRef)imageBuffer
+                            presentationTime:presentationTimeStamp];
 }
 
 @implementation VideoDecoderRenderer {
@@ -67,6 +62,10 @@ static void MoonlightMetalDecompressionOutput(
     CADisplayLink* _displayLink;
     BOOL framePacing;
     VTDecompressionSessionRef metalDecompressionSession;
+    NSLock *metalFrameLock;
+    CVPixelBufferRef pendingMetalPixelBuffer;
+    CMTime pendingMetalPresentationTime;
+    BOOL metalFrameDispatchScheduled;
 }
 
 - (void)reinitializeDisplayLayer
@@ -126,6 +125,8 @@ static void MoonlightMetalDecompressionOutput(
     framePacing = useFramePacing;
     
     parameterSetBuffers = [[NSMutableArray alloc] init];
+    metalFrameLock = [[NSLock alloc] init];
+    pendingMetalPresentationTime = kCMTimeInvalid;
     
     [self reinitializeDisplayLayer];
     
@@ -187,6 +188,47 @@ int DrSubmitDecodeUnit(PDECODE_UNIT decodeUnit);
         VTDecompressionSessionInvalidate(metalDecompressionSession);
         CFRelease(metalDecompressionSession);
         metalDecompressionSession = NULL;
+    }
+}
+
+- (void)enqueueMetalDecodedPixelBuffer:(CVPixelBufferRef)pixelBuffer presentationTime:(CMTime)presentationTime
+{
+    CVPixelBufferRetain(pixelBuffer);
+
+    [metalFrameLock lock];
+    if (pendingMetalPixelBuffer != NULL) {
+        CVPixelBufferRelease(pendingMetalPixelBuffer);
+    }
+    pendingMetalPixelBuffer = pixelBuffer;
+    pendingMetalPresentationTime = presentationTime;
+
+    BOOL shouldSchedule = !metalFrameDispatchScheduled;
+    metalFrameDispatchScheduled = YES;
+    [metalFrameLock unlock];
+
+    if (shouldSchedule) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [self deliverPendingMetalFrame];
+        });
+    }
+}
+
+- (void)deliverPendingMetalFrame
+{
+    [metalFrameLock lock];
+    CVPixelBufferRef pixelBuffer = pendingMetalPixelBuffer;
+    CMTime presentationTime = pendingMetalPresentationTime;
+    pendingMetalPixelBuffer = NULL;
+    pendingMetalPresentationTime = kCMTimeInvalid;
+    metalFrameDispatchScheduled = NO;
+    [metalFrameLock unlock];
+
+    if (pixelBuffer != NULL) {
+        MoonlightDecodedFrameHandler handler = self.decodedFrameHandler;
+        if (handler != nil) {
+            handler(pixelBuffer, presentationTime);
+        }
+        CVPixelBufferRelease(pixelBuffer);
     }
 }
 
